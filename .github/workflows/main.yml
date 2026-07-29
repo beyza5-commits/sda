@@ -58,96 +58,84 @@ jobs:
               
               @AppStorage("tp_text") var text: String = "Kusursuz teleprompter'a hoş geldin! Metnini buraya yapıştır..."
               @AppStorage("tp_speed") var speed: Double = 1.5
-              @AppStorage("tp_size") var fontSize: Double = 45.0
+              @AppStorage("tp_size") var fontSize: Double = 40.0
               
-              // Arka planı şeffaf yapmak için (iOS 15 uyumu)
               init() {
+                  // TextEditor'ın arka planını temizle ki arkadaki gri kutumuz görünsün
                   UITextView.appearance().backgroundColor = .clear
               }
               
               var body: some View {
                   ZStack {
-                      // HTML'deki var(--bg-dark) rengi
                       Color(red: 0.07, green: 0.07, blue: 0.07).edgesIgnoringSafeArea(.all)
                       
                       VStack(spacing: 20) {
-                          
-                          // BAŞLIK
                           VStack(spacing: 5) {
                               Text("Kusursuz Teleprompter")
-                                  .font(.system(size: 26, weight: .bold))
+                                  .font(.system(size: 24, weight: .bold))
                                   .foregroundColor(.white)
-                              Text("Kelimeler tek satırda pürüzsüzce akar. Yüzen pencereyi kameranın hemen altına yerleştirin.")
-                                  .font(.system(size: 14))
-                                  .foregroundColor(Color.gray)
+                              Text("PiP açıldığında ekranı kaplaması için pencereye çift tıklayın veya parmaklarınızla büyütün.")
+                                  .font(.system(size: 13))
+                                  .foregroundColor(.gray)
                                   .multilineTextAlignment(.center)
                           }
-                          .padding(.top, 10)
+                          .padding(.top, 15)
                           
-                          // ŞIK METİN GİRİŞİ (HTML Tasarımı)
-                          TextEditor(text: $text)
-                              .font(.system(size: 18))
-                              .foregroundColor(.white)
-                              .padding(15)
-                              .background(Color(red: 0.12, green: 0.12, blue: 0.12)) // Koyu gri kutu
-                              .cornerRadius(16)
-                              .overlay(
-                                  RoundedRectangle(cornerRadius: 16)
-                                      .stroke(Color.gray.opacity(0.3), lineWidth: 1)
-                              )
+                          // ZEKİCE ÇÖZÜM: Görünür, Çerçeveli ve Şık Metin Kutusu
+                          ZStack(alignment: .topLeading) {
+                              Color(red: 0.15, green: 0.15, blue: 0.15) // Belirgin Koyu Gri
+                                  .cornerRadius(12)
+                                  .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.gray.opacity(0.4), lineWidth: 1))
+                              
+                              TextEditor(text: $text)
+                                  .foregroundColor(.white)
+                                  .font(.system(size: 18))
+                                  .padding(10)
+                          }
+                          .frame(height: 220)
                           
                           // AYARLAR PANELİ
-                          VStack(spacing: 20) {
-                              // HIZ
+                          VStack(spacing: 15) {
                               VStack(spacing: 5) {
-                                  HStack {
-                                      Text("Okuma Hızı").foregroundColor(.gray).font(.system(size: 14, weight: .bold))
-                                      Spacer()
-                                      Text("\(Int(speed * 50)) k/dk").foregroundColor(.white).bold()
-                                  }
-                                  Slider(value: $speed, in: 0.5...4.0, step: 0.1)
-                                      .accentColor(Color(red: 1.0, green: 0.16, blue: 0.37)) // var(--record) Kırmızısı
+                                  HStack { Text("Okuma Hızı").foregroundColor(.gray).bold(); Spacer(); Text("\(String(format: "%.1f", speed))").foregroundColor(.white).bold() }
+                                  Slider(value: $speed, in: 0.5...5.0, step: 0.1).accentColor(Color(red: 1.0, green: 0.16, blue: 0.37))
                               }
-                              
-                              // BOYUT
                               VStack(spacing: 5) {
-                                  HStack {
-                                      Text("Yazı Boyutu").foregroundColor(.gray).font(.system(size: 14, weight: .bold))
-                                      Spacer()
-                                      Text("\(Int(fontSize)) px").foregroundColor(.white).bold()
-                                  }
-                                  Slider(value: $fontSize, in: 20...90, step: 1)
-                                      .accentColor(Color(red: 1.0, green: 0.16, blue: 0.37))
+                                  HStack { Text("Yazı Boyutu").foregroundColor(.gray).bold(); Spacer(); Text("\(Int(fontSize)) px").foregroundColor(.white).bold() }
+                                  Slider(value: $fontSize, in: 20...90, step: 1).accentColor(Color(red: 1.0, green: 0.16, blue: 0.37))
                               }
                           }
                           .padding(20)
                           .background(Color(red: 0.12, green: 0.12, blue: 0.12))
                           .cornerRadius(16)
                           
-                          // GİZLİ PiP KAYNAĞI
-                          PiPSourceView(pipManager: pipManager)
-                              .frame(width: 1, height: 1)
-                              .opacity(0.01)
+                          PiPSourceView(pipManager: pipManager).frame(width: 0, height: 0).opacity(0)
                           
-                          // HTML'DEKİ .start-btn TASARIMI
+                          Spacer()
+                          
                           Button(action: {
+                              // Klavyeyi kapat
+                              UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                              
                               pipManager.setupPiP(text: text, speed: CGFloat(speed), fontSize: CGFloat(fontSize))
-                              DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                                  pipManager.startPiP()
-                              }
+                              DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { pipManager.startPiP() }
                           }) {
-                              Text("Kamerayı Aç ve Hazırlan")
+                              Text("KAMERAYA GEÇ (PiP BAŞLAT)")
                                   .font(.system(size: 18, weight: .bold))
                                   .frame(maxWidth: .infinity)
                                   .padding(.vertical, 18)
-                                  .background(Color(red: 1.0, green: 0.16, blue: 0.37)) // #FF2A5F
+                                  .background(Color(red: 1.0, green: 0.16, blue: 0.37))
                                   .foregroundColor(.white)
                                   .cornerRadius(16)
-                                  .shadow(color: Color(red: 1.0, green: 0.16, blue: 0.37).opacity(0.4), radius: 10, x: 0, y: 5)
+                                  .shadow(color: Color(red: 1.0, green: 0.16, blue: 0.37).opacity(0.4), radius: 8, x: 0, y: 4)
                           }
                           .padding(.bottom, 10)
                       }
-                      .padding(.horizontal, 25)
+                      .padding(.horizontal, 20)
+                  }
+                  // Zekice UX Dokunuşu: Boşluğa tıklayınca açık kalan klavyeyi kapatır
+                  .onTapGesture {
+                      UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                   }
               }
           }
@@ -166,7 +154,6 @@ jobs:
               var pipController: AVPictureInPictureController?
               var sourceView: UIView?
               var scrollTimer: Timer?
-              
               var label: UILabel?
               var speed: CGFloat = 1.5
               
@@ -180,12 +167,10 @@ jobs:
                   
                   let pipVC = AVPictureInPictureVideoCallViewController()
                   
-                  // İŞTE SİHİRLİ KOD BURADA: PENCEREYİ İNCE UZUN BİR ŞERİT YAPAR
-                  // Genişlik 1000, Yükseklik 120 vererek PiP motorunu "Banner" oranına zorluyoruz.
-                  pipVC.preferredContentSize = CGSize(width: 1000, height: 120)
-                  
-                  // Arka plan: Yarı saydam sinematik siyah
-                  pipVC.view.backgroundColor = UIColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.75) 
+                  // İŞTE ZEKİCE HAMLE BURADA: 2.4 / 1 Oranı!
+                  // 1200x500, Apple'ın sistemi çökertmeden izin verdiği en ince şerittir.
+                  pipVC.preferredContentSize = CGSize(width: 1200, height: 500)
+                  pipVC.view.backgroundColor = UIColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.85) 
                   
                   let cleanText = text.replacingOccurrences(of: "\n", with: " ")
                   let paddedText = "                     " + cleanText + "                     "
@@ -194,12 +179,11 @@ jobs:
                   lbl.text = paddedText
                   lbl.textColor = .white
                   lbl.font = UIFont.systemFont(ofSize: fontSize, weight: .bold)
-                  // Yazıya hafif bir gölge vererek okunabilirliğini artırdık
                   lbl.shadowColor = UIColor.black
-                  lbl.shadowOffset = CGSize(width: 1, height: 1)
+                  lbl.shadowOffset = CGSize(width: 2, height: 2) // Kameranın parlaklığında yazının kaybolmaması için
                   lbl.sizeToFit()
                   
-                  lbl.frame = CGRect(x: 1000, y: 0, width: lbl.frame.width, height: lbl.frame.height)
+                  lbl.frame = CGRect(x: 1200, y: 0, width: lbl.frame.width, height: lbl.frame.height)
                   self.label = lbl
                   
                   pipVC.view.addSubview(lbl)
@@ -216,13 +200,13 @@ jobs:
               
               func startScrolling() {
                   scrollTimer?.invalidate()
-                  
                   var initialWait = 125 
                   var isPositionSet = false
                   
                   scrollTimer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { [weak self] _ in
                       guard let self = self, let lbl = self.label, let parentView = lbl.superview else { return }
                       
+                      // Yazıyı her saniye ekranın dikey olarak tam merkezinde tutar
                       if !isPositionSet {
                           lbl.center.y = parentView.bounds.midY
                           lbl.frame.origin.x = parentView.bounds.width
@@ -256,5 +240,5 @@ jobs:
       - name: IPA Dosyasını Ver
         uses: actions/upload-artifact@v4
         with:
-          name: KusursuzTasarim-IPA
+          name: NihaiTeleprompter-IPA
           path: Teleprompter.ipa
