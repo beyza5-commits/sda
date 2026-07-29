@@ -1,0 +1,260 @@
+name: Build Teleprompter IPA
+on: [workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Gerekli Aracı Kur (Xcodegen)
+        run: brew install xcodegen
+
+      - name: Tüm Projeyi ve Kodları Tek Seferde Yaz
+        run: |
+          cat << 'EOF' > Info.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>UIBackgroundModes</key>
+              <array>
+                  <string>audio</string>
+              </array>
+          </dict>
+          </plist>
+          EOF
+          
+          cat << 'EOF' > project.yml
+          name: Teleprompter
+          options:
+            bundleIdPrefix: com.teleprompter
+          targets:
+            Teleprompter:
+              type: application
+              platform: iOS
+              deploymentTarget: "15.0"
+              sources: [Sources]
+              info:
+                path: Info.plist
+          EOF
+          
+          mkdir Sources
+          cat << 'EOF' > Sources/App.swift
+          import SwiftUI
+          @main
+          struct TeleprompterApp: App {
+              var body: some Scene {
+                  WindowGroup { ContentView() }
+              }
+          }
+          EOF
+          
+          cat << 'EOF' > Sources/ContentView.swift
+          import SwiftUI
+          import AVKit
+          import UIKit
+          
+          struct ContentView: View {
+              @StateObject var pipManager = PiPManager()
+              
+              @AppStorage("tp_text") var text: String = "Kusursuz teleprompter'a hoş geldin! Metnini buraya yapıştır..."
+              @AppStorage("tp_speed") var speed: Double = 1.5
+              @AppStorage("tp_size") var fontSize: Double = 45.0
+              
+              // Arka planı şeffaf yapmak için (iOS 15 uyumu)
+              init() {
+                  UITextView.appearance().backgroundColor = .clear
+              }
+              
+              var body: some View {
+                  ZStack {
+                      // HTML'deki var(--bg-dark) rengi
+                      Color(red: 0.07, green: 0.07, blue: 0.07).edgesIgnoringSafeArea(.all)
+                      
+                      VStack(spacing: 20) {
+                          
+                          // BAŞLIK
+                          VStack(spacing: 5) {
+                              Text("Kusursuz Teleprompter")
+                                  .font(.system(size: 26, weight: .bold))
+                                  .foregroundColor(.white)
+                              Text("Kelimeler tek satırda pürüzsüzce akar. Yüzen pencereyi kameranın hemen altına yerleştirin.")
+                                  .font(.system(size: 14))
+                                  .foregroundColor(Color.gray)
+                                  .multilineTextAlignment(.center)
+                          }
+                          .padding(.top, 10)
+                          
+                          // ŞIK METİN GİRİŞİ (HTML Tasarımı)
+                          TextEditor(text: $text)
+                              .font(.system(size: 18))
+                              .foregroundColor(.white)
+                              .padding(15)
+                              .background(Color(red: 0.12, green: 0.12, blue: 0.12)) // Koyu gri kutu
+                              .cornerRadius(16)
+                              .overlay(
+                                  RoundedRectangle(cornerRadius: 16)
+                                      .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+                              )
+                          
+                          // AYARLAR PANELİ
+                          VStack(spacing: 20) {
+                              // HIZ
+                              VStack(spacing: 5) {
+                                  HStack {
+                                      Text("Okuma Hızı").foregroundColor(.gray).font(.system(size: 14, weight: .bold))
+                                      Spacer()
+                                      Text("\(Int(speed * 50)) k/dk").foregroundColor(.white).bold()
+                                  }
+                                  Slider(value: $speed, in: 0.5...4.0, step: 0.1)
+                                      .accentColor(Color(red: 1.0, green: 0.16, blue: 0.37)) // var(--record) Kırmızısı
+                              }
+                              
+                              // BOYUT
+                              VStack(spacing: 5) {
+                                  HStack {
+                                      Text("Yazı Boyutu").foregroundColor(.gray).font(.system(size: 14, weight: .bold))
+                                      Spacer()
+                                      Text("\(Int(fontSize)) px").foregroundColor(.white).bold()
+                                  }
+                                  Slider(value: $fontSize, in: 20...90, step: 1)
+                                      .accentColor(Color(red: 1.0, green: 0.16, blue: 0.37))
+                              }
+                          }
+                          .padding(20)
+                          .background(Color(red: 0.12, green: 0.12, blue: 0.12))
+                          .cornerRadius(16)
+                          
+                          // GİZLİ PiP KAYNAĞI
+                          PiPSourceView(pipManager: pipManager)
+                              .frame(width: 1, height: 1)
+                              .opacity(0.01)
+                          
+                          // HTML'DEKİ .start-btn TASARIMI
+                          Button(action: {
+                              pipManager.setupPiP(text: text, speed: CGFloat(speed), fontSize: CGFloat(fontSize))
+                              DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                  pipManager.startPiP()
+                              }
+                          }) {
+                              Text("Kamerayı Aç ve Hazırlan")
+                                  .font(.system(size: 18, weight: .bold))
+                                  .frame(maxWidth: .infinity)
+                                  .padding(.vertical, 18)
+                                  .background(Color(red: 1.0, green: 0.16, blue: 0.37)) // #FF2A5F
+                                  .foregroundColor(.white)
+                                  .cornerRadius(16)
+                                  .shadow(color: Color(red: 1.0, green: 0.16, blue: 0.37).opacity(0.4), radius: 10, x: 0, y: 5)
+                          }
+                          .padding(.bottom, 10)
+                      }
+                      .padding(.horizontal, 25)
+                  }
+              }
+          }
+          
+          struct PiPSourceView: UIViewRepresentable {
+              @ObservedObject var pipManager: PiPManager
+              func makeUIView(context: Context) -> UIView {
+                  let view = UIView()
+                  DispatchQueue.main.async { self.pipManager.sourceView = view }
+                  return view
+              }
+              func updateUIView(_ uiView: UIView, context: Context) {}
+          }
+          
+          class PiPManager: NSObject, ObservableObject {
+              var pipController: AVPictureInPictureController?
+              var sourceView: UIView?
+              var scrollTimer: Timer?
+              
+              var label: UILabel?
+              var speed: CGFloat = 1.5
+              
+              func setupPiP(text: String, speed: CGFloat, fontSize: CGFloat) {
+                  guard let srcView = sourceView, AVPictureInPictureController.isPictureInPictureSupported() else { return }
+                  self.speed = speed
+                  
+                  let audioSession = AVAudioSession.sharedInstance()
+                  try? audioSession.setCategory(.playback, mode: .moviePlayback, options: .mixWithOthers)
+                  try? audioSession.setActive(true)
+                  
+                  let pipVC = AVPictureInPictureVideoCallViewController()
+                  
+                  // İŞTE SİHİRLİ KOD BURADA: PENCEREYİ İNCE UZUN BİR ŞERİT YAPAR
+                  // Genişlik 1000, Yükseklik 120 vererek PiP motorunu "Banner" oranına zorluyoruz.
+                  pipVC.preferredContentSize = CGSize(width: 1000, height: 120)
+                  
+                  // Arka plan: Yarı saydam sinematik siyah
+                  pipVC.view.backgroundColor = UIColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.75) 
+                  
+                  let cleanText = text.replacingOccurrences(of: "\n", with: " ")
+                  let paddedText = "                     " + cleanText + "                     "
+                  
+                  let lbl = UILabel()
+                  lbl.text = paddedText
+                  lbl.textColor = .white
+                  lbl.font = UIFont.systemFont(ofSize: fontSize, weight: .bold)
+                  // Yazıya hafif bir gölge vererek okunabilirliğini artırdık
+                  lbl.shadowColor = UIColor.black
+                  lbl.shadowOffset = CGSize(width: 1, height: 1)
+                  lbl.sizeToFit()
+                  
+                  lbl.frame = CGRect(x: 1000, y: 0, width: lbl.frame.width, height: lbl.frame.height)
+                  self.label = lbl
+                  
+                  pipVC.view.addSubview(lbl)
+                  
+                  let source = AVPictureInPictureController.ContentSource(activeVideoCallSourceView: srcView, contentViewController: pipVC)
+                  pipController = AVPictureInPictureController(contentSource: source)
+                  pipController?.canStartPictureInPictureAutomaticallyFromInline = true
+              }
+              
+              func startPiP() {
+                  pipController?.startPictureInPicture()
+                  startScrolling()
+              }
+              
+              func startScrolling() {
+                  scrollTimer?.invalidate()
+                  
+                  var initialWait = 125 
+                  var isPositionSet = false
+                  
+                  scrollTimer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { [weak self] _ in
+                      guard let self = self, let lbl = self.label, let parentView = lbl.superview else { return }
+                      
+                      if !isPositionSet {
+                          lbl.center.y = parentView.bounds.midY
+                          lbl.frame.origin.x = parentView.bounds.width
+                          isPositionSet = true
+                      }
+                      
+                      if initialWait > 0 {
+                          initialWait -= 1
+                          return
+                      }
+                      
+                      lbl.frame.origin.x -= self.speed
+                      
+                      if lbl.frame.maxX < 0 {
+                          lbl.frame.origin.x = parentView.bounds.width 
+                          initialWait = 50 
+                      }
+                  }
+              }
+          }
+          EOF
+
+      - name: Projeyi Derle ve IPA Oluştur
+        run: |
+          xcodegen generate
+          xcodebuild clean build -project Teleprompter.xcodeproj -scheme Teleprompter -configuration Release CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO -sdk iphoneos -derivedDataPath build
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/Teleprompter.app Payload/
+          zip -r Teleprompter.ipa Payload
+
+      - name: IPA Dosyasını Ver
+        uses: actions/upload-artifact@v4
+        with:
+          name: KusursuzTasarim-IPA
+          path: Teleprompter.ipa
